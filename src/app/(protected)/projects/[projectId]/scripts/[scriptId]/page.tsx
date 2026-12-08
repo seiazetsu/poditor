@@ -39,6 +39,7 @@ import {
   updateProjectScriptReferences,
   updateProjectScriptTitle
 } from "@/lib/firebase/scripts";
+import { downloadScriptReferencesHtml } from "@/lib/scripts/reference-export";
 import { ProjectMemberRole } from "@/types/project";
 import { ScriptDetail, ScriptEditorMode, ScriptReference, ScriptStatus } from "@/types/script";
 
@@ -182,15 +183,6 @@ const SCRIPT_EDITOR_MODE_OPTIONS: Array<{ value: ScriptEditorMode; label: string
   { value: "conversation", label: "会話モード" },
   { value: "text", label: "テキストモード" }
 ];
-
-const escapeHtml = (value: string): string => {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
-};
 
 const ProjectScriptSettingsPage = () => {
   const params = useParams<{ projectId: string; scriptId: string }>();
@@ -379,43 +371,6 @@ const ProjectScriptSettingsPage = () => {
     }
 
     await navigator.clipboard.writeText(copyText);
-  };
-
-  const handleDownloadReferencesHtml = () => {
-    if (!script || script.references.length === 0 || typeof window === "undefined") {
-      return;
-    }
-
-    const html = script.references
-      .map((reference) => {
-        const text = reference.text.trim();
-        const url = reference.url.trim();
-        const label = text || url;
-
-        if (!label && !url) {
-          return "";
-        }
-
-        return `<p><a href="${escapeHtml(url)}" target="_blank">${escapeHtml(label)}</a></p>`;
-      })
-      .filter(Boolean)
-      .join("\n");
-
-    if (!html) {
-      return;
-    }
-
-    const blob = new Blob([html], { type: "text/html;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    const safeTitle = script.title.trim().length > 0 ? script.title.trim() : "script";
-
-    link.href = url;
-    link.download = `${safeTitle}-references.html`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
   };
 
   const previewUrl = script?.previewEnabled && script.previewToken && origin
@@ -902,7 +857,7 @@ const ProjectScriptSettingsPage = () => {
                           size="sm"
                           variant="ghost"
                           rounded="full"
-                          onClick={handleDownloadReferencesHtml}
+                          onClick={() => downloadScriptReferencesHtml(script)}
                         />
                       </Tooltip>
                       <Tooltip label="参考文献をすべてコピー" hasArrow>

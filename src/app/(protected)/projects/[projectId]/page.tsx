@@ -16,6 +16,7 @@ import {
   Button,
   Checkbox,
   Container,
+  Flex,
   FormControl,
   FormLabel,
   Heading,
@@ -54,12 +55,14 @@ import { fetchProjectSpeakers } from "@/lib/firebase/speakers";
 import {
   deleteProjectScript,
   duplicateProjectScript,
+  fetchProjectScriptById,
   fetchScriptsByProjectId,
   migrateProjectScriptStatuses,
   reorderProjectScripts,
   updateProjectScriptStatus,
   updateProjectScriptTitle
 } from "@/lib/firebase/scripts";
+import { downloadScriptReferencesHtml } from "@/lib/scripts/reference-export";
 import { formatItemsAsScriptText } from "@/lib/scripts/text-mode";
 import { ProjectDetail, ProjectMember, ProjectMemberRole } from "@/types/project";
 import { ACTIVE_SCRIPT_STATUSES, SCRIPT_STATUS_LABELS, SCRIPT_STATUS_COLOR_SCHEMES, SCRIPT_TABS, SCRIPT_TAB_LABELS, getScriptTab, getNextScriptStatus, type ScriptTab } from "@/lib/scripts/status";
@@ -68,22 +71,23 @@ import { ScriptStatus, ScriptSummary } from "@/types/script";
 const SettingsIcon = () => (
   <Icon viewBox="0 0 24 24" boxSize={4}>
     <path
-      d="M12 3v3M12 18v3M4.93 4.93l2.12 2.12M16.95 16.95l2.12 2.12M3 12h3M18 12h3M4.93 19.07l2.12-2.12M16.95 7.05l2.12-2.12M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z"
+      d="M10 3h4l.6 2.6 1.6.9 2.5-.8 2 3.5-1.9 1.8v2l1.9 1.8-2 3.5-2.5-.8-1.6.9L14 21h-4l-.6-2.6-1.6-.9-2.5.8-2-3.5L5.2 13v-2L3.3 9.2l2-3.5 2.5.8 1.6-.9L10 3Z"
       stroke="currentColor"
       strokeWidth="1.8"
       strokeLinecap="round"
       strokeLinejoin="round"
       fill="none"
     />
+    <circle cx="12" cy="12" r="3" stroke="currentColor" strokeWidth="1.8" fill="none" />
   </Icon>
 );
 
 const ComposeIcon = () => (
   <Icon viewBox="0 0 24 24" boxSize={4}>
     <path
-      d="M5 12h14M15 8l4 4-4 4"
+      d="m4 20 4.2-1 10.4-10.4a2.1 2.1 0 0 0-3-3L5 16l-1 4Zm9.8-12.6 3 3"
       stroke="currentColor"
-      strokeWidth="2"
+      strokeWidth="1.8"
       strokeLinecap="round"
       strokeLinejoin="round"
       fill="none"
@@ -160,6 +164,19 @@ const ExportIcon = () => (
   <Icon viewBox="0 0 24 24" boxSize={4}>
     <path
       d="M12 4v10M8 10l4 4 4-4M5 18h14"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      fill="none"
+    />
+  </Icon>
+);
+
+const ReferenceExportIcon = () => (
+  <Icon viewBox="0 0 24 24" boxSize={4}>
+    <path
+      d="M11 20H5V4h9l5 5v2m-5-7v5h5M8 12h3m-3 4h2m7-3v8m-3-3 3 3 3-3"
       stroke="currentColor"
       strokeWidth="1.8"
       strokeLinecap="round"
@@ -265,6 +282,7 @@ const ProjectDetailPage = () => {
   const [isSavingScriptTitleId, setIsSavingScriptTitleId] = useState<string | null>(null);
   const [isSavingScriptStatusId, setIsSavingScriptStatusId] = useState<string | null>(null);
   const [isExportingScriptId, setIsExportingScriptId] = useState<string | null>(null);
+  const [isExportingReferencesId, setIsExportingReferencesId] = useState<string | null>(null);
   const [selectedStatuses, setSelectedStatuses] = useState<ScriptStatus[]>(ACTIVE_SCRIPT_STATUSES);
   const [memberEmailInput, setMemberEmailInput] = useState("");
   const [memberRoleInput, setMemberRoleInput] = useState<ProjectMemberRole>("viewer");
@@ -600,6 +618,27 @@ const ProjectDetailPage = () => {
       setErrorMessage("台本テキストのダウンロードに失敗しました。");
     } finally {
       setIsExportingScriptId(null);
+    }
+  };
+
+  const handleExportReferences = async (scriptId: string) => {
+    setIsExportingReferencesId(scriptId);
+    setErrorMessage(null);
+
+    try {
+      const script = await fetchProjectScriptById(projectId, scriptId);
+      if (!script) {
+        setErrorMessage("対象の台本が見つかりません。");
+        return;
+      }
+
+      if (!downloadScriptReferencesHtml(script)) {
+        toast({ title: "この台本には参考文献が登録されていません。", status: "info", isClosable: true });
+      }
+    } catch {
+      setErrorMessage("参考文献のHTMLダウンロードに失敗しました。");
+    } finally {
+      setIsExportingReferencesId(null);
     }
   };
 
@@ -1089,7 +1128,7 @@ const ProjectDetailPage = () => {
                           </Menu>
                         ) : null}
                       </Stack>
-                      <Stack direction="row" spacing={1} flexShrink={0}>
+                      <Flex gap={1} flexWrap="wrap" maxW="full">
                         <Tooltip label="基本設定" hasArrow>
                           <IconButton
                             as={NextLink}
@@ -1130,6 +1169,19 @@ const ProjectDetailPage = () => {
                             rounded="full"
                           />
                         </Tooltip>
+                        <Tooltip label="参考文献をHTMLでダウンロード" hasArrow>
+                          <IconButton
+                            aria-label="参考文献をHTMLでダウンロード"
+                            icon={<ReferenceExportIcon />}
+                            size="sm"
+                            variant="ghost"
+                            colorScheme="orange"
+                            onClick={() => void handleExportReferences(script.id)}
+                            isLoading={isExportingReferencesId === script.id}
+                            isDisabled={Boolean(isExportingReferencesId) || editingScriptId === script.id}
+                            rounded="full"
+                          />
+                        </Tooltip>
                         <Tooltip label="複製" hasArrow>
                           <IconButton
                             aria-label="複製"
@@ -1167,7 +1219,7 @@ const ProjectDetailPage = () => {
                             display={project?.ownerUid === user?.uid && canEditScripts ? "inline-flex" : "none"}
                           />
                         </Tooltip>
-                      </Stack>
+                      </Flex>
                     </Stack>
                   </Stack>
                 </Box>
